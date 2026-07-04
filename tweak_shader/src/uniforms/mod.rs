@@ -406,14 +406,13 @@ impl Uniforms {
                     align,
                     ..
                 } => {
+                    let _ = align;
                     let mut offset = 0;
                     for (_, input) in inputs.iter() {
                         let bytes = input.as_bytes();
 
-                        let padding = (*align - (offset % *align)) % *align;
-                        if bytes.len() > padding {
-                            offset += padding;
-                        }
+                        let req = input.std140_alignment();
+                        offset += (req - (offset % req)) % req;
 
                         backing[offset..bytes.len() + offset].copy_from_slice(bytes);
                         offset += bytes.len();
@@ -1200,6 +1199,7 @@ impl BindingEntry {
             .iter()
             .map(|(_, i)| match i {
                 InputType::Point(_) => std::mem::size_of::<[f32; 4]>(),
+                InputType::Point3(_) => std::mem::size_of::<[f32; 4]>(),
                 _ => i.as_bytes().len(),
             })
             .max()
@@ -1474,15 +1474,14 @@ impl TweakBindGroup {
                         align,
                         ..
                     } => {
+                        let _ = align;
                         let mut offset = 0;
                         let mut changed = false;
                         for input in inputs.iter() {
                             let bytes = input.1.as_bytes();
 
-                            let padding = (*align - (offset % *align)) % *align;
-                            if bytes.len() > padding {
-                                offset += padding;
-                            }
+                            let req = input.1.std140_alignment();
+                            offset += (req - (offset % req)) % req;
 
                             changed |= &backing[offset..bytes.len() + offset] != bytes;
                             backing[offset..bytes.len() + offset].copy_from_slice(bytes);
@@ -1529,17 +1528,15 @@ impl TweakBindGroup {
                     align,
                     ..
                 } => {
+                    let _ = align;
                     let mut offset = 0;
                     let mut changed = false;
                     for input in inputs.values() {
                         let bytes = input.as_bytes();
 
-                        // Calculate the padding needed to satisfy the alignment requirement
-                        let padding = (*align - (offset % *align)) % *align;
-
-                        if bytes.len() > padding {
-                            offset += padding;
-                        }
+                        // Advance to this member's std140 alignment boundary
+                        let req = input.std140_alignment();
+                        offset += (req - (offset % req)) % req;
 
                         changed |= &backing[offset..bytes.len() + offset] != bytes;
                         backing[offset..bytes.len() + offset].copy_from_slice(bytes);

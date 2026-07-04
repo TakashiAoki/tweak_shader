@@ -190,6 +190,17 @@ impl InputType {
                 },
             ) => Ok(()),
             (
+                InputType::Point3(_),
+                TypeInner::Vector {
+                    scalar:
+                        naga::Scalar {
+                            kind: ScalarKind::Float,
+                            width: 4,
+                        },
+                    size: naga::VectorSize::Tri,
+                },
+            ) => Ok(()),
+            (
                 InputType::Bool(_),
                 TypeInner::Scalar(naga::Scalar {
                     kind: ScalarKind::Sint,

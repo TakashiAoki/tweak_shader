@@ -95,6 +95,10 @@ impl<'a> MutInput<'a> {
         extract!(self.inner, InputType::Point(i) => i)
     }
 
+    pub fn as_point3(&mut self) -> Option<&mut BoundedInput<[f32; 3]>> {
+        extract!(self.inner, InputType::Point3(i) => i)
+    }
+
     /// Returns a reference to the internal bool if the input is bool
     /// and none otherwise
     pub fn as_bool(&mut self) -> Option<&mut DiscreteInput<ShaderBool>> {
@@ -145,6 +149,14 @@ impl<'a> MutInput<'a> {
                 }
             }
             (InputType::Point(s), InputType::Point(o)) => {
+                if s.current <= o.max && s.current >= o.min && s.default == o.default {
+                    o.current = s.current;
+                    true
+                } else {
+                    false
+                }
+            }
+            (InputType::Point3(s), InputType::Point3(o)) => {
                 if s.current <= o.max && s.current >= o.min && s.default == o.default {
                     o.current = s.current;
                     true
@@ -266,6 +278,29 @@ impl FromRanges<[f32; 2]> for BoundedInput<[f32; 2]> {
     }
 }
 
+impl FromRanges<[f32; 3]> for BoundedInput<[f32; 3]> {
+    fn from_ranges(
+        min: Option<[f32; 3]>,
+        max: Option<[f32; 3]>,
+        default: Option<[f32; 3]>,
+    ) -> Self {
+        let default_f32 = default.unwrap_or([0.0, 0.0, 0.0]);
+        let range_x = default_f32[0].abs().max(1.0) * 10.0;
+        let range_y = default_f32[1].abs().max(1.0) * 10.0;
+        let range_z = default_f32[2].abs().max(1.0) * 10.0;
+
+        let min_v = min.unwrap_or([-range_x, -range_y, -range_z]);
+        let max_v = max.unwrap_or([range_x, range_y, range_z]);
+
+        Self {
+            current: default_f32,
+            min: min_v,
+            max: max_v,
+            default: default_f32,
+        }
+    }
+}
+
 impl FromRanges<ShaderBool> for DiscreteInput<ShaderBool> {
     fn from_ranges(
         _min: Option<ShaderBool>,
@@ -315,6 +350,11 @@ pub enum InputType {
     /// #pragma input(point, name="baz", max=[1.0, 1.0], min=[-1.0, -1.0], default=[0.0, 0.0])
     /// ```
     Point(BoundedInput<[f32; 2]>),
+    /// A vec3 representing a 3d point or vector.
+    /// ```text
+    /// #pragma input(point3, name="pos", max=[1.0, 1.0, 1.0], min=[-1.0, -1.0, -1.0], default=[0.0, 0.0, 0.0])
+    /// ```
+    Point3(BoundedInput<[f32; 3]>),
     /// An int uniform, implying a bool.
     /// ```text
     /// #pragma input(bool, name="qux", default=true)
@@ -354,6 +394,12 @@ impl TryAsMut<i32> for InputType {
 impl TryAsMut<[f32; 2]> for InputType {
     fn try_as_mut(&mut self) -> Option<&mut [f32; 2]> {
         extract!(self, InputType::Point(p) => &mut p.current)
+    }
+}
+
+impl TryAsMut<[f32; 3]> for InputType {
+    fn try_as_mut(&mut self) -> Option<&mut [f32; 3]> {
+        extract!(self, InputType::Point3(p) => &mut p.current)
     }
 }
 
@@ -397,9 +443,29 @@ impl InputType {
             Self::Float(v) => bytes_of_mut(&mut v.current),
             Self::Int(v, _) => bytes_of_mut(&mut v.current),
             Self::Point(v) => bytes_of_mut(&mut v.current),
+            Self::Point3(v) => bytes_of_mut(&mut v.current),
             Self::Color(v) => bytes_of_mut(&mut v.current),
             Self::RawBytes(v) => v.inner.as_mut_slice(),
             _ => &mut [],
+        }
+    }
+
+    /// Returns the std140 alignment requirement of this input's
+    /// uniform representation. Used when packing the CPU-side backing
+    /// buffer so offsets match naga's std140 layout.
+    pub fn std140_alignment(&self) -> usize {
+        match self {
+            Self::Color(_) | Self::Point3(_) => 16,
+            Self::Point(_) => 8,
+            // Conservative: unsupported blobs (matrices, arrays) align to 16.
+            Self::RawBytes(v) => {
+                if v.inner.len() >= 16 {
+                    16
+                } else {
+                    4
+                }
+            }
+            _ => 4,
         }
     }
 
@@ -410,6 +476,7 @@ impl InputType {
             Self::Float(v) => bytes_of(&v.current),
             Self::Int(v, _) => bytes_of(&v.current),
             Self::Point(v) => bytes_of(&v.current),
+            Self::Point3(v) => bytes_of(&v.current),
             Self::Bool(v) => bytes_of(&v.current),
             Self::Color(v) => bytes_of(&v.current),
             Self::RawBytes(v) => v.inner.as_slice(),
@@ -430,6 +497,7 @@ impl std::fmt::Display for InputType {
             InputType::Float(_) => "Float",
             InputType::Int(_, _) => "Int",
             InputType::Point(_) => "Point",
+            InputType::Point3(_) => "Point3",
             InputType::Bool(_) => "Bool",
             InputType::Color(_) => "Color",
             InputType::Image(_) => "Image",
@@ -446,6 +514,7 @@ pub enum InputVariant {
     Float,
     Int,
     Point,
+    Point3,
     Bool,
     Color,
     Image,
@@ -458,6 +527,7 @@ impl From<&InputType> for InputVariant {
             InputType::Float(_) => InputVariant::Float,
             InputType::Int(_, _) => InputVariant::Int,
             InputType::Point(_) => InputVariant::Point,
+            InputType::Point3(_) => InputVariant::Point3,
             InputType::Bool(_) => InputVariant::Bool,
             InputType::Color(_) => InputVariant::Color,
             InputType::Image(_) => InputVariant::Image,

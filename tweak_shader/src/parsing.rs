@@ -254,6 +254,10 @@ impl FromStr for InputEntry {
                 let (name, point) = create_input(rest).map_err(bail)?;
                 Ok(InputEntry(name, InputType::Point(point)))
             }
+            "point3" => {
+                let (name, point) = create_input(rest).map_err(bail)?;
+                Ok(InputEntry(name, InputType::Point3(point)))
+            }
             "bool" => {
                 let (name, booli) = create_input::<ShaderBool, _>(rest).map_err(bail)?;
                 Ok(InputEntry(name, InputType::Bool(booli)))
@@ -690,6 +694,26 @@ impl TryFrom<QVal> for [f32; 2] {
         } else {
             Err(Error::UnexpectedType(
                 "Expected type Point ([f32 ; 2])".to_string(),
+            ))
+        }
+    }
+}
+
+impl TryFrom<QVal> for [f32; 3] {
+    type Error = Error;
+
+    fn try_from(value: QVal) -> Result<Self, Self::Error> {
+        if let QVal::List(list) = value {
+            if list.len() == 3 {
+                Ok([list[0], list[1], list[2]])
+            } else {
+                Err(Error::UnexpectedType(
+                    "Wrong number of elements in point3 list".to_string(),
+                ))
+            }
+        } else {
+            Err(Error::UnexpectedType(
+                "Expected type Point3 ([f32 ; 3])".to_string(),
             ))
         }
     }
